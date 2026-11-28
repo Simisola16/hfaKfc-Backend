@@ -2,6 +2,7 @@ import express from 'express';
 import mongoose from 'mongoose';
 import Audit from '../models/Audit.js';
 import Store from '../models/Store.js';
+import { sendAzureEmail, buildOutcomeSheetEmailHtml } from '../utils/azureMailer.js';
 
 const router = express.Router();
 
@@ -175,6 +176,54 @@ router.patch('/:id/category', async (req, res) => {
     res.json({ success: true, data: audit });
   } catch (err) {
     res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+// POST share audit outcome sheet via Microsoft Azure Graph Email
+router.post('/:id/share', async (req, res) => {
+  try {
+    const { email, recipientType = 'Recipient', recipientName = '', sharedBy = 'HFA Admin', message = '' } = req.body || {};
+    const cleanEmail = String(email || '').trim();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return res.status(400).json({ success: false, error: 'A valid recipient email address is required.' });
+    }
+
+    const paramId = String(req.params.id || '').trim();
+    const filter = mongoose.Types.ObjectId.isValid(paramId)
+      ? { _id: paramId }
+      : { $or: [{ appId: paramId }, { legacyId: Number(paramId) || -1 }] };
+
+    const audit = await Audit.findOne(filter);
+    if (!audit) {
+      return res.status(404).json({ success: false, error: 'Audit not found.' });
+    }
+
+    const html = buildOutcomeSheetEmailHtml(audit.toObject(), {
+      recipientName: recipientName || recipientType,
+      message,
+      sharedBy
+    });
+
+    const subject = `HFA KFC Audit Outcome Sheet — ${audit.storeName} (${audit.branchCode || audit.storeId || ''})`;
+    await sendAzureEmail({ to: cleanEmail, subject, html });
+
+    const shareEntry = {
+      id: `share-${Date.now()}`,
+      recipientType,
+      recipient: recipientName ? `${recipientName} (${cleanEmail})` : cleanEmail,
+      email: cleanEmail,
+      sharedBy,
+      sharedAt: new Date().toLocaleString(),
+      status: 'Emailed'
+    };
+
+    audit.shareHistory = [shareEntry, ...(Array.isArray(audit.shareHistory) ? audit.shareHistory : [])];
+    await audit.save();
+
+    res.json({ success: true, data: audit, shareEntry });
+  } catch (err) {
+    console.error('Share audit email error:', err.message);
+    res.status(500).json({ success: false, error: err.message || 'Failed to send outcome sheet email.' });
   }
 });
 

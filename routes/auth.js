@@ -1,13 +1,19 @@
 import express from 'express';
 import User from '../models/User.js';
+import { verifyRecaptchaToken } from '../utils/recaptcha.js';
 
 const router = express.Router();
 
 router.post('/login', async (req, res) => {
   try {
-    const { username, password } = req.body;
+    const { username, password, recaptchaToken } = req.body || {};
     if (!username || !password) {
       return res.status(400).json({ success: false, error: 'Username and password required' });
+    }
+
+    const captcha = await verifyRecaptchaToken(recaptchaToken, req.ip);
+    if (!captcha.success) {
+      return res.status(400).json({ success: false, error: captcha.error });
     }
 
     const user = await User.findOne({ username: { $regex: new RegExp(`^${username.trim()}$`, 'i') } });

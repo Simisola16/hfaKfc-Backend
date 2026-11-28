@@ -19,6 +19,7 @@ import mapRoutes from './routes/map.js';
 import userRoutes from './routes/users.js';
 import kfcUserRoutes from './routes/kfcUsers.js';
 import authRoutes from './routes/auth.js';
+import uploadRoutes from './routes/uploads.js';
 
 dotenv.config();
 
@@ -50,6 +51,7 @@ app.use('/api/map', mapRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/kfc-users', kfcUserRoutes);
 app.use('/api/auth', authRoutes);
+app.use('/api/uploads', uploadRoutes);
 
 // Health check
 app.get('/api/health', (req, res) => {
