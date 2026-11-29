@@ -1,7 +1,6 @@
 import express from 'express';
 import KfcUser from '../models/KfcUser.js';
 import { hashPassword, verifyPassword, createHqToken, requireHqAuth } from '../utils/hqAuth.js';
-import { verifyRecaptchaToken } from '../utils/recaptcha.js';
 
 const router = express.Router();
 
@@ -92,19 +91,11 @@ router.delete('/:id', async (req, res) => {
 // POST KFC Headquarters login — ONLY authenticates against KfcUser collection
 router.post('/login', async (req, res) => {
   try {
-    const { username, password, recaptchaToken } = req.body || {};
+    const { username, password } = req.body || {};
     if (!username?.trim() || !password) {
       return res.status(400).json({
         success: false,
         error: 'Username and password are required.'
-      });
-    }
-
-    const captcha = await verifyRecaptchaToken(recaptchaToken, req.ip);
-    if (!captcha.success) {
-      return res.status(400).json({
-        success: false,
-        error: captcha.error
       });
     }
 
