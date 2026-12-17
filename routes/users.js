@@ -54,7 +54,28 @@ router.patch('/:id/toggle', async (req, res) => {
     if (!user) return res.status(404).json({ success: false, error: 'User not found' });
     user.active = !user.active;
     await user.save();
-    res.json({ success: true, data: user });
+    const safeUser = user.toObject();
+    delete safeUser.password;
+    res.json({ success: true, data: safeUser });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+router.patch('/:id/password', async (req, res) => {
+  try {
+    const { password } = req.body || {};
+    if (!password || String(password).length < 6) {
+      return res.status(400).json({
+        success: false,
+        error: 'New password must be at least 6 characters.'
+      });
+    }
+    const user = await User.findById(req.params.id);
+    if (!user) return res.status(404).json({ success: false, error: 'User not found' });
+    user.password = String(password);
+    await user.save();
+    res.json({ success: true, message: `Password updated for ${user.username}.` });
   } catch (err) {
     res.status(400).json({ success: false, error: err.message });
   }
