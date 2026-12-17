@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import Audit from '../models/Audit.js';
 import Store from '../models/Store.js';
 import { sendAzureEmail, buildOutcomeSheetEmailHtml } from '../utils/azureMailer.js';
+import { sendPushToAuditor } from '../utils/pushService.js';
 
 const router = express.Router();
 
@@ -171,6 +172,15 @@ router.patch('/:id/category', async (req, res) => {
           }
         }
       );
+
+      if (audit.auditor) {
+        sendPushToAuditor(audit.auditor, {
+          title: 'HFA Audit Decision Updated',
+          body: `${audit.storeName} has been updated to "${category}".`,
+          url: '/audit-list',
+          tag: `audit-status-${audit._id}`
+        }).catch(() => {});
+      }
     }
 
     res.json({ success: true, data: audit });
