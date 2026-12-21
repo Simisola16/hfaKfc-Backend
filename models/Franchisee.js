@@ -6,6 +6,7 @@ const franchiseeSchema = new mongoose.Schema({
   address: { type: String, default: '' },
   postcode: { type: String, default: '' },
   contactPerson: { type: String, default: 'Operations Lead' },
+  email: { type: String, default: '' },
   phone: { type: String, default: '' },
   dateEntered: { type: String, default: '' },
   status: { type: String, default: 'Active' },

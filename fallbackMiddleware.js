@@ -2,6 +2,11 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import mongoose from 'mongoose';
+import {
+  buildFranchiseDirectoryMap,
+  buildRequestedFranchisesSummary,
+  isProductRequestDoc
+} from './utils/productRequestsSummary.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -297,9 +302,57 @@ function isWithinAssignedDateWindow(asg, now = new Date()) {
   if (urlPath === '/api/requests' && method === 'GET') {
     return res.json({ success: true, data: memoryDB.requests });
   }
+  if (urlPath === '/api/requests/product-requests-summary' && method === 'GET') {
+    const includeCompleted = req.query.includeCompleted === 'true' || req.query.includeCompleted === '1';
+    const summary = buildRequestedFranchisesSummary({
+      requests: memoryDB.requests,
+      franchisees: memoryDB.franchisees,
+      kfcUsers: memoryDB.kfcUsers,
+      includeCompleted
+    });
+    return res.json({ success: true, ...summary });
+  }
+  if (urlPath === '/api/requests/hfa-sync' && method === 'PATCH') {
+    const { requestIds = [], logsheetId = '', logsheetRef = '', logsheetStatus = '' } = req.body || {};
+    const ids = new Set((Array.isArray(requestIds) ? requestIds : []).map(String));
+    const isCompleted = ['completed', 'approved'].includes(String(logsheetStatus || '').trim().toLowerCase());
+    let updatedCount = 0;
+    memoryDB.requests = memoryDB.requests.map(r => {
+      if (ids.has(String(r._id || r.id))) {
+        updatedCount += 1;
+        const alreadyAccepted = ['accepted', 'approved'].includes(String(r.status || '').trim().toLowerCase());
+        return {
+          ...r,
+          hfaLogsheetId: String(logsheetId || ''),
+          hfaLogsheetRef: String(logsheetRef || ''),
+          hfaLogsheetStatus: String(logsheetStatus || ''),
+          status: (isCompleted && !alreadyAccepted) ? 'Accepted' : r.status
+        };
+      }
+      return r;
+    });
+    return res.json({ success: true, data: { updatedCount } });
+  }
   if (urlPath === '/api/requests' && method === 'POST') {
     const id = `req-${Date.now()}`;
-    const item = { ...req.body, id, _id: id, status: req.body?.status || 'Pending' };
+    const body = { ...(req.body || {}) };
+    if (isProductRequestDoc(body) && !body.categoryTab) body.categoryTab = 'products';
+    if (!body.franchisee?.trim()) body.franchisee = body.supplier?.trim() || 'KFC Headquarters';
+    if (isProductRequestDoc(body) && body.franchisee) {
+      const matched = buildFranchiseDirectoryMap(memoryDB.franchisees).get(body.franchisee.toLowerCase().replace(/\s+/g, ' ').trim());
+      if (matched) {
+        body.franchisee = matched.name;
+        if (!body.companyAddress && !body.address && matched.companyAddress) {
+          body.companyAddress = matched.companyAddress;
+          body.address = matched.companyAddress;
+        }
+        if (!body.contactPerson && matched.contactPerson && matched.contactPerson.toLowerCase() !== 'operations lead') {
+          body.contactPerson = matched.contactPerson;
+        }
+        if (!body.contactEmail && matched.email) body.contactEmail = matched.email;
+      }
+    }
+    const item = { ...body, id, _id: id, status: body.status || 'Pending', createdAt: new Date().toISOString() };
     memoryDB.requests.unshift(item);
     return res.status(201).json({ success: true, data: item });
   }
