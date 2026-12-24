@@ -1,5 +1,6 @@
 import express from 'express';
 import User from '../models/User.js';
+import { hashPassword } from '../utils/hqAuth.js';
 
 const router = express.Router();
 
@@ -32,7 +33,7 @@ router.post('/', async (req, res) => {
     const user = new User({
       username: username.trim(),
       fullName: fullName.trim(),
-      password: String(password),
+      password: hashPassword(String(password)),
       role: role || 'Auditor',
       email: email?.trim() || '',
       department: department?.trim() || 'Field Audit',
@@ -73,7 +74,7 @@ router.patch('/:id/password', async (req, res) => {
     }
     const user = await User.findById(req.params.id);
     if (!user) return res.status(404).json({ success: false, error: 'User not found' });
-    user.password = String(password);
+    user.password = hashPassword(String(password));
     await user.save();
     res.json({ success: true, message: `Password updated for ${user.username}.` });
   } catch (err) {
