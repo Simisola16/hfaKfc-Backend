@@ -1,7 +1,13 @@
 import crypto from 'crypto';
 import KfcUser from '../models/KfcUser.js';
 
-const TOKEN_SECRET = process.env.HQ_JWT_SECRET || 'hfa_kfc_hq_secure_token_secret_v1';
+function getTokenSecret() {
+  const configured = String(process.env.HQ_JWT_SECRET || '').trim();
+  if (!configured) {
+    throw new Error('HQ_JWT_SECRET is not configured in environment variables.');
+  }
+  return configured;
+}
 const TOKEN_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 export function hashPassword(plainPassword) {
@@ -38,7 +44,7 @@ export function createHqToken(user) {
   ).toString('base64url');
 
   const sig = crypto
-    .createHmac('sha256', TOKEN_SECRET)
+    .createHmac('sha256', getTokenSecret())
     .update(`${header}.${payload}`)
     .digest('base64url');
 
@@ -51,10 +57,15 @@ export function verifyHqToken(token) {
   if (parts.length !== 3) return null;
   const [header, payload, sig] = parts;
 
-  const expectedSig = crypto
-    .createHmac('sha256', TOKEN_SECRET)
-    .update(`${header}.${payload}`)
-    .digest('base64url');
+  let expectedSig;
+  try {
+    expectedSig = crypto
+      .createHmac('sha256', getTokenSecret())
+      .update(`${header}.${payload}`)
+      .digest('base64url');
+  } catch {
+    return null;
+  }
 
   const sigBuf = Buffer.from(sig);
   const expBuf = Buffer.from(expectedSig);

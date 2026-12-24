@@ -8,7 +8,7 @@ const userSchema = new mongoose.Schema({
     default: 'Auditor'
   },
   email: { type: String, default: '' },
-  password: { type: String, default: '@abc123' },
+  password: { type: String, required: true },
   active: { type: Boolean, default: true },
   department: { type: String, default: 'Audit Operations' }
 }, {

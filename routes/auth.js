@@ -1,6 +1,7 @@
 import express from 'express';
 import User from '../models/User.js';
 import { verifyTurnstileToken } from '../utils/turnstile.js';
+import { hashPassword, verifyPassword } from '../utils/hqAuth.js';
 
 const router = express.Router();
 
@@ -18,7 +19,13 @@ router.post('/login', async (req, res) => {
 
     const user = await User.findOne({ username: { $regex: new RegExp(`^${username.trim()}$`, 'i') } });
 
-    if (user && user.active !== false && user.password === password) {
+    if (user && user.active !== false && verifyPassword(password, user.password)) {
+      // Transparently upgrade any legacy plaintext password in DB to scrypt hash on login
+      if (!String(user.password).startsWith('scrypt:')) {
+        user.password = hashPassword(password);
+        await user.save().catch(() => {});
+      }
+
       return res.json({
         success: true,
         data: {
