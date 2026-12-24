@@ -69,8 +69,10 @@ export async function generateProtectedCertificatePdf({
     }
   });
 
-  const ownerPassword =
-    process.env.CERT_PDF_OWNER_PASSWORD || crypto.randomBytes(24).toString('hex');
+  const ownerPassword = String(process.env.CERT_PDF_OWNER_PASSWORD || '').trim();
+  if (!ownerPassword) {
+    throw new Error('CERT_PDF_OWNER_PASSWORD is not configured in environment variables.');
+  }
 
   return new Promise((resolve, reject) => {
     try {
