@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 import crypto from 'crypto';
 
 function getS3Client() {
@@ -30,7 +30,9 @@ export async function uploadBufferToS3({
   buffer,
   originalName = 'upload.bin',
   contentType = 'application/octet-stream',
-  folder = 'general'
+  folder = 'general',
+  customKey = '',
+  contentDisposition = ''
 }) {
   const bucket = process.env.AWS_S3_BUCKET_NAME;
   const region = process.env.AWS_REGION || 'eu-west-2';
@@ -41,17 +43,22 @@ export async function uploadBufferToS3({
   const safeFolder = String(folder || 'general').replace(/[^a-zA-Z0-9/_-]/g, '');
   const uniquePrefix = `${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
   const safeName = sanitizeFilename(originalName);
-  const key = `kfc-portal/${safeFolder}/${uniquePrefix}-${safeName}`;
+  const key = customKey
+    ? String(customKey).replace(/^\/+/, '')
+    : `kfc-portal/${safeFolder}/${uniquePrefix}-${safeName}`;
 
   const client = getS3Client();
-  await client.send(
-    new PutObjectCommand({
-      Bucket: bucket,
-      Key: key,
-      Body: buffer,
-      ContentType: contentType
-    })
-  );
+  const putParams = {
+    Bucket: bucket,
+    Key: key,
+    Body: buffer,
+    ContentType: contentType
+  };
+  if (contentDisposition) {
+    putParams.ContentDisposition = contentDisposition;
+  }
+
+  await client.send(new PutObjectCommand(putParams));
 
   const url = `https://${bucket}.s3.${region}.amazonaws.com/${key}`;
   return {
@@ -60,5 +67,33 @@ export async function uploadBufferToS3({
     name: originalName,
     sizeKB: Math.max(1, Math.round(buffer.length / 1024)),
     contentType
+  };
+}
+
+/**
+ * Fetch a private object from AWS S3 as a Node Readable stream (server-side only).
+ */
+export async function getObjectStreamFromS3(key) {
+  const bucket = process.env.AWS_S3_BUCKET_NAME;
+  if (!bucket) {
+    throw new Error('AWS_S3_BUCKET_NAME is not configured.');
+  }
+  const cleanKey = String(key || '').replace(/^\/+/, '');
+  if (!cleanKey) {
+    throw new Error('S3 object key is required.');
+  }
+
+  const client = getS3Client();
+  const response = await client.send(
+    new GetObjectCommand({
+      Bucket: bucket,
+      Key: cleanKey
+    })
+  );
+
+  return {
+    body: response.Body,
+    contentType: response.ContentType || 'application/pdf',
+    contentLength: response.ContentLength
   };
 }
