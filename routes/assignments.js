@@ -1,6 +1,7 @@
 import express from 'express';
 import Assignment from '../models/Assignment.js';
 import Store from '../models/Store.js';
+import { sendPushToAuditor } from '../utils/pushService.js';
 
 const router = express.Router();
 
@@ -111,6 +112,21 @@ router.post('/', async (req, res) => {
   try {
     const asg = new Assignment(req.body);
     await asg.save();
+
+    // Send real-time Web Push notification to the assigned auditor (non-blocking)
+    if (asg.auditor) {
+      const dateRange =
+        asg.endDate && asg.endDate !== (asg.startDate || asg.date)
+          ? `${asg.startDate || asg.date} – ${asg.endDate}`
+          : asg.startDate || asg.date || 'Scheduled';
+      sendPushToAuditor(asg.auditor, {
+        title: 'New Store Audit Assigned',
+        body: `${asg.storeName} (${asg.branchCode || 'KFC'}) • Window: ${dateRange}`,
+        url: '/audit-list',
+        tag: `assignment-${asg._id}`
+      }).catch(() => {});
+    }
+
     res.status(201).json({ success: true, data: asg });
   } catch (err) {
     res.status(400).json({ success: false, error: err.message });
