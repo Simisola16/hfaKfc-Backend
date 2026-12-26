@@ -10,6 +10,7 @@ import Feedback from './models/Feedback.js';
 import Request from './models/Request.js';
 import DeviceLog from './models/DeviceLog.js';
 import User from './models/User.js';
+import { hashPassword } from './utils/hqAuth.js';
 
 import fs from 'fs';
 import path from 'path';
@@ -107,7 +108,7 @@ async function seed() {
 
   // Insert Audits
   const auditDocs = await Audit.insertMany(audits.map(a => ({
-    legacyId: a.id,
+    legacyId: typeof a.id === 'number' ? a.id : Number.parseInt(String(a.id || '').replace(/[^0-9]/g, ''), 10) || undefined,
     storeName: a.storeName,
     branchCode: a.branchCode,
     address: a.address,
@@ -197,7 +198,8 @@ async function seed() {
   })));
   console.log(`✓ Inserted ${logDocs.length} Device Logs`);
 
-  // Insert Users
+  // Insert Users (with scrypt-hashed passwords)
+  const initialPassword = process.env.SEED_DEFAULT_PASSWORD || 'change-me-on-first-login';
   const userDocs = await User.insertMany(users.map(u => ({
     username: u.username,
     fullName: u.fullName,
@@ -205,7 +207,7 @@ async function seed() {
     email: u.email,
     active: u.active,
     department: u.department,
-    password: process.env.SEED_DEFAULT_PASSWORD || 'change-me-on-first-login'
+    password: hashPassword(initialPassword)
   })));
   console.log(`✓ Inserted ${userDocs.length} Users`);
 
