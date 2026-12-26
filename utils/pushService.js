@@ -1,5 +1,7 @@
-import webpush from 'web-push';
+import * as webpushNamespace from 'web-push';
 import PushSubscription from '../models/PushSubscription.js';
+
+const webpush = webpushNamespace.default || webpushNamespace;
 
 let vapidConfigured = false;
 

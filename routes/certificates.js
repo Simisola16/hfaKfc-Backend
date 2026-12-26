@@ -117,7 +117,115 @@ router.post('/generate', async (req, res) => {
     console.error('Certificate generation error:', err);
     res.status(500).json({
       success: false,
-      error: err.message || 'Failed to generate protected certificate PDF.'
+      error: err.message || 'Failed to generate certificate PDF.'
+    });
+  }
+});
+
+/**
+ * POST /api/certificates/generate-bulk
+ * Generates official certificate PDFs for a batch of stores, uploads each to private AWS S3,
+ * and saves records to MongoDB. Designed to be called in batches from the admin UI.
+ */
+router.post('/generate-bulk', async (req, res) => {
+  try {
+    const items = Array.isArray(req.body?.items) ? req.body.items : [];
+    if (items.length === 0) {
+      return res.status(400).json({
+        success: false,
+        error: 'At least one store item is required for bulk certificate generation.'
+      });
+    }
+
+    const baseUrl = getBackendBaseUrl(req);
+    const issuedBy = String(req.body?.issuedBy || 'HFA Admin').trim();
+    const generated = [];
+    const failed = [];
+
+    for (const rawItem of items) {
+      const parsed = validateCertPayload({ ...rawItem, issuedBy: rawItem.issuedBy || issuedBy });
+      if (parsed.error) {
+        failed.push({
+          storeIdNo: rawItem?.storeIdNo || '',
+          certificateNo: rawItem?.certificateNo || '',
+          error: parsed.error
+        });
+        continue;
+      }
+
+      try {
+        const uniqueToken = crypto.randomBytes(6).toString('hex').toUpperCase();
+        const s3Key = buildCertificateS3Key({
+          certificateNo: parsed.certificateNo,
+          storeIdNo: parsed.storeIdNo,
+          uniqueToken
+        });
+        const verifyUrl = `${baseUrl}/api/certificates/verify/${uniqueToken}`;
+
+        const pdfBuffer = await generateProtectedCertificatePdf({
+          ...parsed,
+          qrUrl: verifyUrl
+        });
+
+        const downloadName = `HFA-Halal-Certificate-${parsed.storeIdNo.replace(/[^a-zA-Z0-9_-]+/g, '')}.pdf`;
+
+        const uploaded = await uploadBufferToS3({
+          buffer: pdfBuffer,
+          originalName: downloadName,
+          contentType: 'application/pdf',
+          folder: 'certificates',
+          customKey: s3Key,
+          contentDisposition: `inline; filename="${downloadName}"`
+        });
+
+        let savedRecord = {
+          ...parsed,
+          uniqueToken,
+          s3Key: uploaded.key,
+          pdfUrl: verifyUrl,
+          qrUrl: verifyUrl,
+          sizeKB: uploaded.sizeKB,
+          protected: true,
+          createdAt: new Date().toISOString()
+        };
+
+        if (mongoose.connection.readyState === 1) {
+          const doc = await Certificate.create({
+            ...parsed,
+            uniqueToken,
+            s3Key: uploaded.key,
+            pdfUrl: verifyUrl,
+            qrUrl: verifyUrl,
+            sizeKB: uploaded.sizeKB,
+            protected: true
+          });
+          savedRecord = doc.toObject();
+        }
+
+        generated.push(savedRecord);
+      } catch (itemErr) {
+        failed.push({
+          storeIdNo: parsed.storeIdNo,
+          certificateNo: parsed.certificateNo,
+          error: itemErr.message || 'Failed to generate certificate.'
+        });
+      }
+    }
+
+    res.status(201).json({
+      success: true,
+      data: {
+        generatedCount: generated.length,
+        failedCount: failed.length,
+        generated,
+        failed
+      }
+    });
+  } catch (err) {
+    console.error('Bulk certificate generation error:', err);
+    res.status(500).json({
+      success: false,
+      error: err.message || 'Failed to generate certificates.'
     });
   }
 });
