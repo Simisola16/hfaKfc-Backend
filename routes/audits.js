@@ -36,7 +36,7 @@ router.get('/', async (req, res) => {
 
     const skip = (Number(page) - 1) * Number(limit);
     const [audits, total] = await Promise.all([
-      Audit.find(query).sort({ auditDate: -1, createdAt: -1 }).skip(skip).limit(Number(limit)),
+      Audit.find(query).sort({ createdAt: -1, auditDate: -1 }).skip(skip).limit(Number(limit)),
       Audit.countDocuments(query)
     ]);
 

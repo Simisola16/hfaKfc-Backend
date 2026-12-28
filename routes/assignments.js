@@ -101,7 +101,7 @@ router.get('/', async (req, res) => {
       ];
     }
 
-    const assignments = await Assignment.find(query).sort({ date: -1 });
+    const assignments = await Assignment.find(query).sort({ createdAt: -1, date: -1 });
     res.json({ success: true, data: assignments });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
