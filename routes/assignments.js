@@ -1,6 +1,7 @@
 import express from 'express';
 import Assignment from '../models/Assignment.js';
 import Store from '../models/Store.js';
+import { sortByNewestDate } from '../utils/dateSort.js';
 import { sendPushToAuditor } from '../utils/pushService.js';
 
 const router = express.Router();
@@ -101,7 +102,8 @@ router.get('/', async (req, res) => {
       ];
     }
 
-    const assignments = await Assignment.find(query).sort({ createdAt: -1, date: -1 });
+    const rawAssignments = await Assignment.find(query).lean();
+    const assignments = sortByNewestDate(rawAssignments, a => a.startDate || a.date);
     res.json({ success: true, data: assignments });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

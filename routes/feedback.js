@@ -1,11 +1,13 @@
 import express from 'express';
 import Feedback from '../models/Feedback.js';
+import { sortByNewestDate } from '../utils/dateSort.js';
 
 const router = express.Router();
 
 router.get('/', async (req, res) => {
   try {
-    const feedback = await Feedback.find().sort({ createdAt: -1 });
+    const rawFeedback = await Feedback.find().lean();
+    const feedback = sortByNewestDate(rawFeedback, f => f.auditDate || f.date, f => f.time);
     res.json({ success: true, data: feedback });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

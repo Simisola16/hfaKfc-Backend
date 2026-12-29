@@ -4,6 +4,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import Store from '../models/Store.js';
 import DeviceLog from '../models/DeviceLog.js';
+import { sortByNewestDate } from '../utils/dateSort.js';
 
 const router = express.Router();
 
@@ -133,9 +134,15 @@ router.get('/logs', async (req, res) => {
     if (auditor) query.auditor = { $regex: String(auditor).trim(), $options: 'i' };
     if (auditAppId) query.auditAppId = String(auditAppId).trim();
 
-    const logs = await DeviceLog.find(query).sort({ createdAt: -1 }).limit(Math.min(Number(limit) || 150, 500));
-    const enriched = logs.map(doc => {
-      const obj = doc.toObject ? doc.toObject() : { ...doc };
+    const logs = await DeviceLog.find(query).lean();
+    const sorted = sortByNewestDate(
+      logs,
+      l => l.endDate || l.startDate || l.date,
+      l => l.endTime || l.startTime || l.time
+    );
+    const maxLimit = Math.min(Math.max(Number(limit) || 250, 1), 1000);
+    const enriched = sorted.slice(0, maxLimit).map(doc => {
+      const obj = { ...doc };
       // Never substitute KFC store coordinates for the auditor's real GPS location
       if (obj.gpsSource === 'store_fallback') {
         obj.lat = null;

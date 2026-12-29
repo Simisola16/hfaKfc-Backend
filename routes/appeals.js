@@ -1,11 +1,13 @@
 import express from 'express';
 import Appeal from '../models/Appeal.js';
+import { sortByNewestDate } from '../utils/dateSort.js';
 
 const router = express.Router();
 
 router.get('/', async (req, res) => {
   try {
-    const appeals = await Appeal.find().sort({ createdAt: -1 });
+    const rawAppeals = await Appeal.find().lean();
+    const appeals = sortByNewestDate(rawAppeals, a => a.appealDate || a.date);
     res.json({ success: true, data: appeals });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

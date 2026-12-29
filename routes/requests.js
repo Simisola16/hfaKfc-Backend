@@ -9,6 +9,7 @@ import {
   buildRequestedFranchisesSummary,
   isProductRequestDoc
 } from '../utils/productRequestsSummary.js';
+import { sortByNewestDate } from '../utils/dateSort.js';
 
 const router = express.Router();
 
@@ -26,7 +27,8 @@ function verifyHfaIntegrationKey(req, res, next) {
 
 router.get('/', async (req, res) => {
   try {
-    const requests = await Request.find().sort({ createdAt: -1 });
+    const rawRequests = await Request.find().lean();
+    const requests = sortByNewestDate(rawRequests, r => r.requestDate || r.date);
     res.json({ success: true, data: requests });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

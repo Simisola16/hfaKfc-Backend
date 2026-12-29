@@ -4,6 +4,7 @@ import Audit from '../models/Audit.js';
 import Store from '../models/Store.js';
 import { sendAzureEmail, buildOutcomeSheetEmailHtml } from '../utils/azureMailer.js';
 import { sendPushToAuditor } from '../utils/pushService.js';
+import { sortByNewestDate } from '../utils/dateSort.js';
 
 const router = express.Router();
 
@@ -34,20 +35,27 @@ router.get('/', async (req, res) => {
       ];
     }
 
-    const skip = (Number(page) - 1) * Number(limit);
-    const [audits, total] = await Promise.all([
-      Audit.find(query).sort({ createdAt: -1, auditDate: -1 }).skip(skip).limit(Number(limit)),
-      Audit.countDocuments(query)
-    ]);
+    const pageNum = Math.max(1, Number(page) || 1);
+    const limitNum = Math.max(1, Number(limit) || 50);
+    const skip = (pageNum - 1) * limitNum;
+
+    const allMatching = await Audit.find(query).lean();
+    const sorted = sortByNewestDate(
+      allMatching,
+      a => a.auditDate,
+      a => a.timeOut || a.timeIn
+    );
+    const total = sorted.length;
+    const audits = sorted.slice(skip, skip + limitNum);
 
     res.json({
       success: true,
       data: audits,
       pagination: {
         total,
-        page: Number(page),
-        limit: Number(limit),
-        pages: Math.ceil(total / Number(limit))
+        page: pageNum,
+        limit: limitNum,
+        pages: Math.ceil(total / limitNum)
       }
     });
   } catch (err) {
